@@ -1,0 +1,344 @@
+"""
+Модуль для вспомогательных функций страниц 'Главная' и 'События'
+"""
+
+from functools import lru_cache
+from dotenv import load_dotenv
+import os
+import pandas as pd
+import json
+import requests
+
+"""
+Общие функции для страниц 'Главная' и 'События'
+"""
+@lru_cache(maxsize=1)
+def get_data_from_excel() -> pd.DataFrame:
+	"""Функция чтения xlsx-файла"""
+	load_dotenv()
+	xlsx_file = os.getenv("EXCEL_PATH")
+	
+	if xlsx_file is None:
+		raise ValueError("EXCEL_PATH не задан в .env файле")
+	
+	if os.path.exists(xlsx_file) and os.path.getsize(xlsx_file) > 0:
+		try:
+			df_data_excel = pd.read_excel(xlsx_file)  # читаем excel файл
+		except Exception as e:
+			raise RuntimeError(f"Не удалось прочитать Excel: {e}")
+		
+		required_columns = ["Дата операции",
+		                    "Номер карты",
+		                    "Статус",
+		                    "Сумма платежа",
+		                    "Категория",
+		                    "Описание"]
+		not_col = []
+		for columns in required_columns:
+			if columns not in df_data_excel.columns:
+				not_col.append(columns)
+		
+		if not_col:
+			raise KeyError(f"Не найдены колонки: {not_col}")
+		else:
+			basic_df = df_data_excel[required_columns]  # основной Data Frame
+		return basic_df
+	else:
+		if not os.path.exists(xlsx_file):
+			raise FileNotFoundError(f"Файл не найден: {xlsx_file}")
+		else:
+			raise ValueError("Файл пуст")
+
+
+def get_clean_data() -> pd.DataFrame:
+	"""Функция заполняющая пустые поля на прочерки (----)"""
+	raw_df = get_data_from_excel()
+	df_of_file = raw_df.copy()
+	text_columns = ['Номер карты', 'Категория']
+	for col in text_columns:
+		if col in df_of_file.columns:
+			df_of_file[col] = df_of_file[col].fillna('----')
+	return df_of_file
+
+def read_user_json() -> list:
+	"""Функция чтения JSON-файла пользовательских настроек"""
+	load_dotenv()
+	json_file = os.getenv("JSON_PATH")
+	
+	if json_file is None:
+		raise ValueError("JSON_PATH не задан в .env файле")
+	
+	if os.path.exists(json_file) and os.path.getsize(json_file) > 0:
+		try:
+			with open(json_file, "r", encoding="utf-8") as f:
+				settings = json.load(f)
+				return settings
+		except json.JSONDecodeError as e:
+			raise ValueError(f"Ошибка формата JSON в файле {json_file}: {e}")
+	else:
+		if not os.path.exists(json_file):
+			raise FileNotFoundError(f"Файл не найден: {json_file}")
+		else:
+			raise ValueError("Файл пуст")
+		
+
+def exchange_rate(settings) -> list:
+	"""Функция для определения курса валют"""
+	load_dotenv()
+	api_key = os.getenv("API_KEY")
+	
+	if not api_key:
+		raise ValueError("API_KEY не задан в .env файле")
+	
+	if 'user_currencies' not in settings:
+		raise KeyError("В настройках отсутствует ключ 'user_currencies'")
+	
+	currency_list = []
+	
+	for currency in settings['user_currencies']:
+		symbol = f"{currency}/RUB"
+		url = f"https://api.twelvedata.com/currency_conversion?symbol={symbol}&apikey={api_key}"
+		response = requests.get(url, timeout=10)
+		if response.status_code == 200:
+			data = response.json()
+			rate = float(data['rate'])
+			currency_list.append({
+				'currency': currency,
+				'rate': round(rate, 2)
+				})
+		else:
+			print(f"Ошибка: {response.status_code}")
+
+	return currency_list
+
+		
+
+
+def stock_price(settings) -> list:
+	"""Функция определения курса акций"""
+	load_dotenv()
+	api_key = os.getenv("API_KEY")
+	
+	if api_key is None:
+		raise ValueError("API_KEY не задан в .env файле")
+	
+	stock_list = []
+	for stock in settings['user_stocks']:
+		url = f"https://api.twelvedata.com/price?symbol={stock}&apikey={api_key}"
+		
+		response = requests.get(url, timeout=10)
+		if response.status_code == 200:
+			data = response.json()
+			price = float(data['price'])
+			stock_list.append({
+				'stock': stock,
+				'price': round(price, 2)
+			})
+		else:
+			print(f"Ошибка: {response.status_code}")
+	
+	return stock_list
+
+	
+"""
+Страница 'Главная'
+"""
+def times(hour) -> str:
+	"""Функция определения времени суток"""
+	if 6 <= hour < 12:
+		time_of_day = "Доброе утро"
+	elif 12 <= hour < 18:
+		time_of_day = "Добрый день"
+	elif 18 <= hour < 23:
+		time_of_day = "Добрый вечер"
+	else:
+		time_of_day = "Доброй ночи"
+	return time_of_day
+
+def filter_of_date_main(user_date: str) -> pd.DataFrame:
+	"""Функция фильтрации диапазона дат по введенной дате для страницы 'Главная'"""
+	end_date = pd.to_datetime(user_date)
+	start_date = end_date.replace(day=1, hour=0, minute=0, second=0)
+	df = get_clean_data()
+	df['Дата операции'] = pd.to_datetime(
+	 	df['Дата операции'],
+	 	format='%d.%m.%Y %H:%M:%S',
+	 	errors='coerce'
+	 )
+	mask = (
+	 		(df['Дата операции'] >= start_date) &
+	 		(df['Дата операции'] <= end_date) &
+	 		(df['Статус'] == 'OK') &
+	 		(df['Сумма платежа'] < 0)
+	 )
+	df_of_period_main = df[mask].copy()
+	return df_of_period_main
+
+
+def total_expenses_cashback(df_of_period_main) -> dict:
+	"""Функция подсчета общей суммы расходов и кэшбэка по каждой карте"""
+	total_sum = df_of_period_main.groupby('Номер карты')['Сумма платежа'].sum().abs()
+	df_total_sum = pd.DataFrame({
+		'last_digits': total_sum.index.str.replace('*', ''),
+		'total_spent': total_sum.values,
+		'cashback': (total_sum.values * 0.01).round(2)
+	})
+	
+	return {
+		"cards": df_total_sum.to_dict(orient='records')
+		}
+
+def top_transactions(df_of_period_main, n=5) -> dict:
+	"""Функция для определения топ-5 транзакций"""
+	df_top = df_of_period_main.copy()
+	df_top['_abs'] = df_top['Сумма платежа'].abs()
+	df_top = df_top.sort_values('_abs', ascending=False).head(n)
+	df_top = pd.DataFrame({
+		'date': df_top['Дата операции'].dt.strftime('%d.%m.%Y'),
+		'amount': df_top['Сумма платежа'].abs().round(2),  # без минуса для красоты
+		'category': df_top['Категория'],
+		'description': df_top['Описание']
+	}).reset_index(drop=True)
+	
+	return {
+		"top_transactions": df_top.to_dict(orient='records')
+		}
+
+"""
+Страница 'Событие'
+"""
+def filter_of_date_event(user_date:str, time_period: str = 'M',
+                             transaction_type: str = 'expenses') -> pd.DataFrame:
+	"""Функция фильтрации диапазона дат по введенной дате для страницы 'События'"""
+	end_date = pd.to_datetime(user_date)
+	
+	if time_period == "W":
+		start_date = end_date - pd.Timedelta(days=end_date.weekday())
+		start_date = start_date.replace(hour=0, minute=0, second=0)
+	elif time_period == "M":
+		start_date = end_date.replace(day=1, hour=0, minute=0, second=0)
+	elif time_period == "Y":
+		start_date = end_date.replace(month=1, day=1, hour=0, minute=0, second=0)
+	elif time_period == "ALL":
+		start_date = pd.Timestamp.min
+	else:
+		raise ValueError(f"Неизвестный период: {time_period}")
+	
+	df = get_clean_data()
+	df['Дата операции'] = pd.to_datetime(
+		df['Дата операции'],
+		format='%d.%m.%Y %H:%M:%S',
+		errors='coerce'
+	)
+	
+	mask = (
+			(df['Дата операции'] >= start_date) &
+			(df['Дата операции'] <= end_date) &
+			(df['Статус'] == 'OK')
+	)
+	
+	if transaction_type == "expenses":
+		mask = mask & (df['Сумма платежа'] < 0)
+	elif transaction_type == 'income':
+		mask = mask & (df['Сумма платежа'] > 0)
+	
+	df_of_period_event = df[mask].copy()
+	return df_of_period_event
+
+def total_expenses(df_of_period_event) -> int:
+	"""Функция подсчета общих расходов за период"""
+	all_sum = int(round(df_of_period_event['Сумма платежа'].abs().sum()))
+	return all_sum
+
+
+def expenses_by_category(df_of_period_event) -> pd.DataFrame:
+	"""Функция сортировки общей суммы для каждой категории"""
+	sum_category = df_of_period_event.groupby('Категория')['Сумма платежа'].sum().abs().sort_values(ascending=False)
+	df_sum_category = pd.DataFrame({
+		'category': sum_category.index,
+		'amount': sum_category.values.round().astype(int)
+	})
+	return df_sum_category
+
+def top_and_other_expenses(df_expenses_by_category, n=7) ->	tuple[pd.DataFrame, int, pd.DataFrame]:
+	"""Функция определения ТОП-7 затратных категорий,
+	   общей суммы остальных расходов,
+	   создания нового DataFrame по категориям 'Наличные' и 'Переводы'"""
+	#df_all_cash = expenses_by_category(df_expenses_by_category)
+	
+	df_cash_transfers = df_expenses_by_category[
+		df_expenses_by_category['category'].isin(['Наличные', 'Переводы'])
+	]
+	
+	df_other_category = df_expenses_by_category[
+		~df_expenses_by_category['category'].isin(['Наличные', 'Переводы'])
+	]
+	
+	df_top_expenses = df_expenses_by_category.head(n).reset_index(drop=True)
+	
+	if len(df_other_category) >= n:
+		other_sum = df_other_category['amount'].iloc[n:].sum()
+	else:
+		other_sum = 0
+	
+	return df_top_expenses, int(other_sum), df_cash_transfers
+
+
+def receipts(df_income: pd.DataFrame) -> dict:
+	"""Функция расчета прихода"""
+	
+	total_amount = int(round(df_income['Сумма платежа'].sum()))
+	grouped = (
+		df_income.groupby('Категория')['Сумма платежа']
+		.sum()
+		.sort_values(ascending=False)
+		.round()
+		.astype(int)
+		.reset_index()
+	)
+	
+	grouped.columns = ['category', 'amount']
+	
+	return {
+		"total_amount": total_amount,
+		"main": grouped.to_dict('records')
+	}
+
+	# if __name__ == "__main__":
+	# проверка работы курса валют и акций
+	# user_settings = read_user_json()
+	# currency = exchange_rate(user_settings)
+	# print(currency)
+	#
+	# stock = stock_price(user_settings)
+	# print(stock)
+
+	
+	# проверка для страницы "События"
+	# period = filter_of_date_event('2021.12.12 22:57:14', 'W')
+	# print(period)
+	# print()
+	#
+	# sum_ = total_expenses(period)
+	# print(sum_)
+	# print()
+	#
+	# category = expenses_by_category(period)
+	# print(category)
+	# print()
+	#
+	# expenses = top_and_other_expenses(period)
+	# print(expenses)
+	
+	
+	# проверка для страницы "Главная"
+	# period = filter_of_date_main("2018.01.11 12:43:34")
+	# print(period)
+	# print()
+	
+	# top = top_transactions(period)
+	# print(top)
+	# print()
+	
+	# expenses = total_expenses_cashback(period)
+	# print(expenses)
