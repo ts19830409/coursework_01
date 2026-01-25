@@ -111,8 +111,6 @@ def exchange_rate(settings) -> list:
 
 	return currency_list
 
-		
-
 
 def stock_price(settings) -> list:
 	"""Функция определения курса акций"""
@@ -264,8 +262,7 @@ def top_and_other_expenses(df_expenses_by_category, n=7) ->	tuple[pd.DataFrame, 
 	"""Функция определения ТОП-7 затратных категорий,
 	   общей суммы остальных расходов,
 	   создания нового DataFrame по категориям 'Наличные' и 'Переводы'"""
-	#df_all_cash = expenses_by_category(df_expenses_by_category)
-	
+		
 	df_cash_transfers = df_expenses_by_category[
 		df_expenses_by_category['category'].isin(['Наличные', 'Переводы'])
 	]
@@ -303,42 +300,3 @@ def receipts(df_income: pd.DataFrame) -> dict:
 		"total_amount": total_amount,
 		"main": grouped.to_dict('records')
 	}
-
-	# if __name__ == "__main__":
-	# проверка работы курса валют и акций
-	# user_settings = read_user_json()
-	# currency = exchange_rate(user_settings)
-	# print(currency)
-	#
-	# stock = stock_price(user_settings)
-	# print(stock)
-
-	
-	# проверка для страницы "События"
-	# period = filter_of_date_event('2021.12.12 22:57:14', 'W')
-	# print(period)
-	# print()
-	#
-	# sum_ = total_expenses(period)
-	# print(sum_)
-	# print()
-	#
-	# category = expenses_by_category(period)
-	# print(category)
-	# print()
-	#
-	# expenses = top_and_other_expenses(period)
-	# print(expenses)
-	
-	
-	# проверка для страницы "Главная"
-	# period = filter_of_date_main("2018.01.11 12:43:34")
-	# print(period)
-	# print()
-	
-	# top = top_transactions(period)
-	# print(top)
-	# print()
-	
-	# expenses = total_expenses_cashback(period)
-	# print(expenses)
