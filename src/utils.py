@@ -8,10 +8,21 @@ import os
 import pandas as pd
 import json
 import requests
+import logging
+
+from log_helper import create_file_handler
+
+logger = logging.getLogger("utils")
+logger.setLevel(logging.DEBUG)
+file_handler = create_file_handler("utils.log")
+file_formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+file_handler.setFormatter(file_formatter)
+logger.addHandler(file_handler)
 
 """
 Общие функции для страниц 'Главная' и 'События'
 """
+
 @lru_cache(maxsize=1)
 def get_data_from_excel() -> pd.DataFrame:
 	"""Функция чтения xlsx-файла"""
@@ -19,13 +30,17 @@ def get_data_from_excel() -> pd.DataFrame:
 	xlsx_file = os.getenv("EXCEL_PATH")
 	
 	if xlsx_file is None:
+		logger.error("EXCEL_PATH не задан в .env файле")
 		raise ValueError("EXCEL_PATH не задан в .env файле")
 	
+	logger.info(f"Начало чтения excel-файла")
 	if os.path.exists(xlsx_file) and os.path.getsize(xlsx_file) > 0:
 		try:
-			df_data_excel = pd.read_excel(xlsx_file)  # читаем excel файл
+			df_data_excel = pd.read_excel(xlsx_file) # читаем excel файл
+			logger.info(f"Excel-файл прочитан")
 		except Exception as e:
-			raise RuntimeError(f"Не удалось прочитать Excel: {e}")
+			logger.error(f"Ошибка чтения excel-файла: {e}")
+			raise RuntimeError(f"Ошибка чтения excel-файла {xlsx_file}: {e}")
 		
 		required_columns = ["Дата операции",
 		                    "Номер карты",
@@ -33,21 +48,26 @@ def get_data_from_excel() -> pd.DataFrame:
 		                    "Сумма платежа",
 		                    "Категория",
 		                    "Описание"]
+		logger.debug(f"Подготавливаются данные для DataFrame на основе excel-файла")
 		not_col = []
 		for columns in required_columns:
 			if columns not in df_data_excel.columns:
 				not_col.append(columns)
 		
 		if not_col:
-			raise KeyError(f"Не найдены колонки: {not_col}")
+			logger.error(f"Отсутствуют колонки: {not_col}")
+			raise KeyError(f"Отсутствуют колонки: {not_col}")
 		else:
 			basic_df = df_data_excel[required_columns]  # основной Data Frame
+			logger.info(f"DataFrame создан. Записей: {len(basic_df)}")
 		return basic_df
 	else:
 		if not os.path.exists(xlsx_file):
-			raise FileNotFoundError(f"Файл не найден: {xlsx_file}")
+			logger.error(f"Excel-файл не найден")
+			raise FileNotFoundError(f"Excel-файл не найден {xlsx_file}")
 		else:
-			raise ValueError("Файл пуст")
+			logger.error(f"Excel-файл пуст")
+			raise ValueError(f"Excel-файл пуст {xlsx_file}")
 
 
 def get_clean_data() -> pd.DataFrame:
@@ -60,26 +80,34 @@ def get_clean_data() -> pd.DataFrame:
 			df_of_file[col] = df_of_file[col].fillna('----')
 	return df_of_file
 
-def read_user_json() -> list:
-	"""Функция чтения JSON-файла пользовательских настроек"""
+def get_user_settings() -> dict:
+	"""Функция загрузки JSON-файла пользовательских настроек"""
 	load_dotenv()
 	json_file = os.getenv("JSON_PATH")
 	
 	if json_file is None:
 		raise ValueError("JSON_PATH не задан в .env файле")
-	
+	logger.info(f"Начало загрузки JSON-файла")
 	if os.path.exists(json_file) and os.path.getsize(json_file) > 0:
 		try:
 			with open(json_file, "r", encoding="utf-8") as f:
 				settings = json.load(f)
-				return settings
+				logger.debug(f"Загружаем JSON-файл")
+				if not isinstance(settings, dict):
+					logger.error(f"Данные в JSON-файле не являются словарем")
+					return {}
+			logger.info(f"JSON-файл успешно загружен: {len(settings)} элементов")
+			return settings
+		
 		except json.JSONDecodeError as e:
-			raise ValueError(f"Ошибка формата JSON в файле {json_file}: {e}")
+			logger.error(f"Ошибка формата JSON в файле")
+			return {}
 	else:
 		if not os.path.exists(json_file):
-			raise FileNotFoundError(f"Файл не найден: {json_file}")
+			logger.error(f"JSON-файл не найден")
 		else:
-			raise ValueError("Файл пуст")
+			logger.error(f"JSON-файл пустой")
+		return {}
 		
 
 def exchange_rate(settings) -> list:
@@ -91,15 +119,29 @@ def exchange_rate(settings) -> list:
 		raise ValueError("API_KEY не задан в .env файле")
 	
 	if 'user_currencies' not in settings:
+		logger.error(f"В настройках отсутствует ключ 'user_currencies'")
 		raise KeyError("В настройках отсутствует ключ 'user_currencies'")
+	
+	
+	currencies = settings['user_currencies']
+	if not currencies:
+		logger.warning("Список акций пуст")
+		return []
 	
 	currency_list = []
 	
+	logger.debug(f"Подключение к 'https://api.twelvedata.com' для получения курса валют")
+	connection = False
 	for currency in settings['user_currencies']:
 		symbol = f"{currency}/RUB"
 		url = f"https://api.twelvedata.com/currency_conversion?symbol={symbol}&apikey={api_key}"
 		response = requests.get(url, timeout=10)
 		if response.status_code == 200:
+			if not connection:
+				logger.info(f"Подключение установлено")
+				connection = True
+			
+			logger.info(f"Курс по {currency} получен")
 			data = response.json()
 			rate = float(data['rate'])
 			currency_list.append({
@@ -107,8 +149,9 @@ def exchange_rate(settings) -> list:
 				'rate': round(rate, 2)
 				})
 		else:
-			print(f"Ошибка: {response.status_code}")
-
+			logger.error(f"Ошибка подключения, код {response.status_code}")
+			
+	logger.info(f"Данные обработаны")
 	return currency_list
 
 
@@ -117,15 +160,30 @@ def stock_price(settings) -> list:
 	load_dotenv()
 	api_key = os.getenv("API_KEY")
 	
-	if api_key is None:
+	if not api_key:
 		raise ValueError("API_KEY не задан в .env файле")
 	
+	if 'user_stocks' not in settings:
+		logger.error(f"В настройках отсутствует ключ 'user_stocks'")
+		raise KeyError("В настройках отсутствует ключ 'user_stocks'")
+	
+	stocks = settings['user_stocks']
+	if not stocks:
+		logger.warning("Список акций пуст")
+		return []
+	
 	stock_list = []
+	
+	logger.debug(f"Подключение к 'https://api.twelvedata.com' для получения курса акций")
+	connection = False
 	for stock in settings['user_stocks']:
 		url = f"https://api.twelvedata.com/price?symbol={stock}&apikey={api_key}"
-		
 		response = requests.get(url, timeout=10)
 		if response.status_code == 200:
+			if not connection:
+				logger.info(f"Подключение установлено")
+				connection = True
+			logger.info(f"Курс по {stock} получен")
 			data = response.json()
 			price = float(data['price'])
 			stock_list.append({
@@ -133,8 +191,9 @@ def stock_price(settings) -> list:
 				'price': round(price, 2)
 			})
 		else:
-			print(f"Ошибка: {response.status_code}")
+			logger.error(f"Ошибка подключения, код {response.status_code}")
 	
+	logger.info(f"Данные обработаны")
 	return stock_list
 
 	
@@ -300,3 +359,22 @@ def receipts(df_income: pd.DataFrame) -> dict:
 		"total_amount": total_amount,
 		"main": grouped.to_dict('records')
 	}
+
+
+if __name__ == "__main__":
+	read_f = get_data_from_excel()
+	print(read_f)
+	print()
+	
+	js =  get_user_settings()
+	print(js)
+	print()
+	
+	currency = exchange_rate(js)
+	print(currency)
+	print()
+	
+	stock = stock_price(js)
+	print(stock)
+	print()
+	
