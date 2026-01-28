@@ -2,12 +2,12 @@
 
 import json
 import datetime
-from utils import (times, filter_of_date_main, total_expenses_cashback, top_transactions,
+from .utils import (times, filter_of_date_main, total_expenses_cashback, top_transactions,
                    get_user_settings, exchange_rate, stock_price,
                    filter_of_date_event, total_expenses, expenses_by_category,
-                   top_and_other_expenses ,receipts)
+                   top_and_other_expenses, receipts)
 import logging
-from log_helper import create_file_handler
+from .log_helper import create_file_handler
 
 
 logger = logging.getLogger("views")
@@ -22,8 +22,8 @@ def get_main_page_data(datetime_str: str) -> dict:
 	logger.info("Формируем данные для страницы 'Главная'")
 	
 	# 1. Приветствие
-	now = datetime.datetime.now()
-	greeting = times(now.hour)
+	#now = datetime.datetime.now()
+	greeting = times()
 	
 	# 2. Фильтруем данные
 	df_filtered = filter_of_date_main(datetime_str)
@@ -47,14 +47,10 @@ def get_main_page_data(datetime_str: str) -> dict:
 		"stock_prices": stock_data
 		}
 		
-	logger.info(f"Данные сформированы")
+	logger.info("Данные сформированы")
 	
 	
 	return main_result
-	
-	
-	
-
 
 def get_events_page_data(date_str: str, period: str = 'M') -> dict:
 	"""Главная функция для страницы 'События'"""
@@ -73,6 +69,9 @@ def get_events_page_data(date_str: str, period: str = 'M') -> dict:
 	
 	# 4. Топ-7 + остальное + переводы
 	df_top, other_sum, df_cash = top_and_other_expenses(expenses_by_cat)
+	main_list = df_top.to_dict('records')
+	if other_sum > 0:
+		main_list.append({"category": "Остальное", "amount": other_sum})
 	
 	# 5. Курсы валют и акции
 	settings = get_user_settings()
@@ -83,10 +82,7 @@ def get_events_page_data(date_str: str, period: str = 'M') -> dict:
 	return {
 		"expenses": {
 			"total_amount": total_exp,
-			"main": {
-				"categories": df_top.to_dict('records'),
-				"other": other_sum
-			},
+			"main": main_list,
 			"transfers_and_cash": df_cash.to_dict('records')
 		},
 		"income": income_data,
@@ -94,21 +90,21 @@ def get_events_page_data(date_str: str, period: str = 'M') -> dict:
 		"stock_prices": stock_data
 	}
 
-if __name__ == "__main__":
-	
-	# test = "2021-12-02 12:05:58"
-	# result = get_main_page_data(test)
-	
-	test_date = "2021-12-02 12:05:58"
-	result = get_events_page_data(test_date)
-	
-	#1. Выводим весь JSON красиво
-	json_str = json.dumps(
-	 	result,
-	 	indent=2,
-	 	ensure_ascii=False,  # чтобы русский текст нормально отображался
-	 	default=str  # на случай, если есть datetime объекты
-	 )
-	print(json_str)
+# if __name__ == "__main__":
+#
+# 	test = "2021-12-02 12:05:58"
+# 	result = get_main_page_data(test)
+#
+# 	# test_date = "2021-12-02 12:05:58"
+# 	# result = get_events_page_data(test_date)
+#
+# 	#1. Выводим весь JSON красиво
+# 	json_str = json.dumps(
+# 	 	result,
+# 	 	indent=2,
+# 	 	ensure_ascii=False,  # чтобы русский текст нормально отображался
+# 	 	default=str  # на случай, если есть datetime объекты
+# 	 )
+# 	print(json_str)
 	
 	

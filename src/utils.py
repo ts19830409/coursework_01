@@ -9,8 +9,10 @@ import pandas as pd
 import json
 import requests
 import logging
+import datetime
+from .log_helper import create_file_handler
 
-from log_helper import create_file_handler
+
 
 logger = logging.getLogger("utils")
 logger.setLevel(logging.DEBUG)
@@ -200,17 +202,19 @@ def stock_price(settings) -> list:
 """
 Страница 'Главная'
 """
-def times(hour) -> str:
+def times() -> str:
 	"""Функция определения времени суток"""
-	if 6 <= hour < 12:
-		time_of_day = "Доброе утро"
-	elif 12 <= hour < 18:
-		time_of_day = "Добрый день"
-	elif 18 <= hour < 23:
-		time_of_day = "Добрый вечер"
+	now = datetime.datetime.now()
+	
+	if 6 <= now.hour < 12:
+		return "Доброе утро"
+	elif 12 <= now.hour < 18:
+		return "Добрый день"
+	elif 18 <= now.hour < 23:
+		return "Добрый вечер"
 	else:
-		time_of_day = "Доброй ночи"
-	return time_of_day
+		return "Доброй ночи"
+	
 
 def filter_of_date_main(user_date: str) -> pd.DataFrame:
 	"""Функция фильтрации диапазона дат по введенной дате для страницы 'Главная'"""
@@ -330,7 +334,7 @@ def top_and_other_expenses(df_expenses_by_category, n=7) ->	tuple[pd.DataFrame, 
 		~df_expenses_by_category['category'].isin(['Наличные', 'Переводы'])
 	]
 	
-	df_top_expenses = df_expenses_by_category.head(n).reset_index(drop=True)
+	df_top_expenses = df_other_category.head(n).reset_index(drop=True)
 	
 	if len(df_other_category) >= n:
 		other_sum = df_other_category['amount'].iloc[n:].sum()
@@ -361,20 +365,20 @@ def receipts(df_income: pd.DataFrame) -> dict:
 	}
 
 
-if __name__ == "__main__":
-	read_f = get_data_from_excel()
-	print(read_f)
-	print()
-	
-	js =  get_user_settings()
-	print(js)
-	print()
-	
-	currency = exchange_rate(js)
-	print(currency)
-	print()
-	
-	stock = stock_price(js)
-	print(stock)
-	print()
-	
+# if __name__ == "__main__":
+# 	read_f = get_data_from_excel()
+# 	print(read_f)
+# 	print()
+#
+# 	js =  get_user_settings()
+# 	print(js)
+# 	print()
+#
+# 	currency = exchange_rate(js)
+# 	print(currency)
+# 	print()
+#
+# 	stock = stock_price(js)
+# 	print(stock)
+# 	print()
+#
