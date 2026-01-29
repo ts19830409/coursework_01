@@ -1,5 +1,5 @@
-import os
 import logging
+import os
 
 
 def create_file_handler(filename: str = "app.log") -> logging.FileHandler:
