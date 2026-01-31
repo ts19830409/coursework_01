@@ -114,8 +114,34 @@ def find_phone_transactions(df_service: pd.DataFrame) -> dict:
 def find_person_transfers(df_service: pd.DataFrame) -> dict:
 ```
 
+#### Модуль services
+Содержит функции для страницы 'Отчеты':
+1. Функция подготовки DataFrame для отчетов
+```
+def main_report_function() -> pd.DataFrame:
+```
+2. Функция фильтрует DataFrame за последние 3 месяца
+```
+def filter_last_3_months(df_report: pd.DataFrame, date: Optional[str] = None) -> pd.DataFrame:
+```
+3. Функция для фильтрации расходов по категории
+```
+def spending_by_category(df_report_date: pd.DataFrame, category: str) -> pd.DataFrame:
+```
+4. Функция определения средних расходов по дням недели
+```
+def spending_by_weekday(df_report_date: pd.DataFrame) -> pd.DataFrame:
+```
+5. Функция определения расходов в рабочий/выходной день
+```
+def spending_by_workday(df_report_date: pd.DataFrame) -> pd.DataFrame:
+```
+6. Декоратор сохранения отчета в JSON-файл
+```
+def report_to_file(filename: Optional[str] = None) -> Callable[[F], F]:
+```
 
 ### Пакет tests
-Содержит модули test_utils, test_views, test_services для тестирования соответствующих модулей.
+Содержит модули test_utils, test_views, test_services и test_reports для тестирования соответствующих модулей.
 Тесты написаны с использованием фикстур и параметризации, а так же Mock и patch.
 

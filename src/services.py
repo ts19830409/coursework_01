@@ -1,4 +1,4 @@
-"""Модуль функций Для 'Сервисов'"""
+"""Модуль функций для 'Сервисов'"""
 
 import logging
 
@@ -53,7 +53,7 @@ def increased_cashback(df_service: pd.DataFrame, year: int, month: int) -> dict:
     top_cashback = (sum_category_cashback * 0.01).round().astype(int).head(3)
 
     logger.info("Ответ сформирован")
-    return top_cashback.to_dict() # type: ignore
+    return top_cashback.to_dict()  # type: ignore
 
 
 def simple_search(df_service: pd.DataFrame, text_request: str) -> dict:
