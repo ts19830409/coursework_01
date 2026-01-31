@@ -7,7 +7,7 @@ import sys
 from datetime import datetime
 
 # Добавляем путь к src для импорта
-sys.path.append('src')
+
 from src.utils import (
 	get_data_from_excel, get_clean_data, exchange_rate, stock_price,
 	times, filter_of_date_main, total_expenses_cashback, top_transactions,
