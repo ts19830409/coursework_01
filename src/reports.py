@@ -5,7 +5,7 @@ import logging
 import os
 from datetime import datetime, timedelta
 from typing import Any, Callable, Optional, TypeVar, cast
-
+from functools import lru_cache
 import pandas as pd
 
 from .log_helper import create_file_handler
@@ -46,7 +46,7 @@ def report_to_file(filename: Optional[str] = None) -> Callable[[F], F]:  # filen
 
     return decorator
 
-
+@lru_cache(maxsize=1)
 def main_report_function() -> pd.DataFrame:
     """Функция подготовки DataFrame для отчетов"""
     raw_report_df = get_clean_data()
@@ -148,7 +148,7 @@ def spending_by_workday(df_report_date: pd.DataFrame) -> pd.DataFrame:
 
 # if __name__ == "__main__":
 #     df = main_report_function()
-#     df_last_3_months = filter_last_3_months(df, date="2021-11-16")  # ← сюда дату или None
+#     df_last_3_months = filter_last_3_months(df, date="2021-11-16")
 #     report_1 = spending_by_category(df_last_3_months, "Супермаркеты")
 #     print(report_1.to_string(index=False))
 #     print()
